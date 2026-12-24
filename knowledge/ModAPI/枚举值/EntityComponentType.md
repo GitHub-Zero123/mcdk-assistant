@@ -4,7 +4,7 @@ class in mod.common.minecraftEnum
 
 - 描述
 
-  原版实体组件类型,具体描述可参考[微软原版实体组件描述 (opens new window)](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/componentlist)
+  原版实体组件类型,具体描述可参考[微软原版实体组件描述](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/entityreference/examples/componentlist)
 
 ```python
 class EntityComponentType(object):

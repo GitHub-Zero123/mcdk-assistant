@@ -175,7 +175,7 @@ ______________________________________________________________________
 | GetJointFrames | 服务端 | 获取关节两端当前的本地frame和世界frame |
 | GetJointType | 服务端 | 查询关节类型 |
 | GetRevoluteJointAngle | 服务端 | 获取铰链关节当前相对于创建零位的旋转角度。仅对RevoluteJoint有效 |
-| GetRevoluteJointVelocity | 服务端 | 获取铰链关节当前角速度。仅对RevoluteJoint有效 |
+| GetRevoluteJointVelocity | 服务端 | 获取铰链两端刚体在读取瞬间的相对角速度大小，仅对RevoluteJoint有效；这是实际速度，不是电机目标速度，也不是一段时间内角度增量的平均速度 |
 | IsJointBroken | 服务端 | 查询关节是否已断裂 |
 | SetDistanceJointParams | 服务端 | 设置距离关节参数 |
 | SetJointBreakForce | 服务端 | 设置关节可承受的约束力/约束扭矩阈值；PhysX求解出的实际约束载荷超过任一阈值时自动断裂。冲量(eIMPULSE，单位N·s)不能直接与力阈值(N)比较 |
@@ -189,13 +189,11 @@ ______________________________________________________________________
 
 | 接口 | | 描述 |
 | --- | --- | --- |
-| ClearRemoteVisualSync | 服务端 | 清除该自定义 PhysX 刚体的运行时远端同步配置，恢复实体定义的默认带宽优化行为，仅服务端可调用。 |
 | ConnectPvd | 服务端 | 连接本机 PhysX Visual Debugger（PVD）以调试当前 PhysX 场景 |
 | DisconnectPvd | 服务端 | 断开当前 PhysX 场景与本机 PhysX Visual Debugger（PVD）的连接 |
 | Raycast | 服务端 | 射线检测，获取与射线相交的碰撞体。目前仅支持获取自定义刚体 |
 | Raycast | 客户端 | 射线检测，获取与射线相交的碰撞体。目前仅支持获取自定义刚体 |
 | SampleBuoyancy | 服务端 | 使用C++批量采样自定义刚体的浸没体积、浮力合力和浮心；本接口只计算，不施力，仅服务端可调用。 |
-| SetRemoteVisualSync | 服务端 | 设置该自定义 PhysX 刚体的远端位置与四元数同步降频参数，整个刚体的所有 shape/mesh 一并生效，仅服务端可调用。 |
 | SetSceneGravity | 服务端 | 设置指定维度 PhysX 场景的全局重力，仅服务端可调用；立即影响该维度内全部受重力的动态 PhysX 刚体。 |
 
 #### 刚体
@@ -207,14 +205,18 @@ ______________________________________________________________________
 | AddForceAtPosLocal | 服务端 | 对自定义刚体的指定位置添加力，对运动学刚体无效 |
 | AddTorque | 服务端 | 对自定义刚体添加扭矩，对运动学刚体无效 |
 | AddTorqueLocal | 服务端 | 在自定义刚体本地坐标系中添加扭矩，对运动学刚体无效。X轴为Roll（滚转），Y轴为Yaw（偏航），Z轴为Pitch（俯仰） |
+| ClearRemoteVisualSync | 服务端 | 清除该自定义 PhysX 刚体通过SetRemoteVisualSync设置的运行时覆盖，恢复实体定义的默认带宽优化行为，仅服务端可调用。此操作不是强制全频同步；需要取消距离限频时应调用SetRemoteVisualSync(距离, 0)。 |
 | CreatePxActor | 服务端 | 给实体创建自定义刚体 |
-| GetActorFlags | 服务端 | 获取 actor 当前 ActorFlags(诊断接口,bit1=eDISABLE_SIMULATION,bit3=eDISABLE_GRAVITY) |
+| GetActorFlags | 服务端 | 获取 actor 当前 ActorFlags(诊断接口,bit1=eDISABLE_GRAVITY,bit2=eSEND_SLEEP_NOTIFIES,bit3=eDISABLE_SIMULATION) |
 | GetAngularVelocity | 服务端 | 获取自定义刚体的角速度 |
 | GetAngularVelocity | 客户端 | 获取自定义刚体在世界坐标系下的角速度 |
+| GetClientVisualSmoothingState | 客户端 | 查询自定义 PhysX 刚体在本客户端的视觉接管配置和按查询时刻计算的插值状态；不会开启平滑或推进回放 |
 | GetLinearVelocity | 服务端 | 获取自定义刚体的线速度(world space) |
 | GetLinearVelocity | 客户端 | 获取自定义刚体在世界坐标系下的线速度 |
 | GetMass | 服务端 | 获取自定义刚体的质量(PhysX 内部 mass,由 density+体积合成) |
 | GetMassSpaceInertiaTensor | 服务端 | 获取刚体的惯性张量对角线分量 |
+| GetPlayerSurfaceFriction | 服务端 | 获取指定刚体的玩家联动配置 |
+| GetPlayerSurfaceFriction | 客户端 | 读取服务端自动同步到客户端的玩家表面联动配置 |
 | GetQuaternion | 服务端 | 获取自定义刚体的四元数旋转 |
 | GetQuaternion | 客户端 | 获取自定义刚体的四元数旋转 |
 | GetRigidBodyFlags | 服务端 | 获取刚体当前 RigidBodyFlags(诊断接口,bit0=eKINEMATIC) |
@@ -226,14 +228,19 @@ ______________________________________________________________________
 | SetAngularDamping | 服务端 | 设置动态刚体的角阻尼，值越大角速度衰减越快 |
 | SetAngularVelocity | 服务端 | 设置自定义刚体的角速度，对运动学刚体无效 |
 | SetCMassLocalPose | 服务端 | 设置质心相对于actor原点的偏移，用于手动调整重心 |
+| SetClientVisualSmoothing | 客户端 | 供自定义 PhysX 刚体使用。在本客户端开启或关闭该实体的视觉平滑，默认关闭，仅客户端可调用。只影响显示姿态，不改变刚体模拟、碰撞、逻辑位置或服务器同步频率；不会自动配置服务端SetRemoteVisualSync。 |
 | SetGlobalPose | 服务端 | 设置自定义刚体的变换（直接瞬移） |
 | SetGlobalPose | 客户端 | 设置客户端本地自定义刚体的变换（直接瞬移） |
 | SetKinematicTarget | 服务端 | 设置运动学刚体的目标变换，仅对开启了PxRigidBodyFlag.eKINEMATIC的自定义刚体生效 |
 | SetLinearDamping | 服务端 | 设置动态刚体的线性阻尼，值越大线速度衰减越快 |
 | SetLinearVelocity | 服务端 | 设置自定义刚体的线速度(world space),仅对PxRigidDynamic生效 |
 | SetMass | 服务端 | 设置动态刚体质量 |
+| SetMassAndUpdateInertia | 服务端 | 设置自定义刚体的总质量，并根据模拟碰撞体的形状和分布重新计算质心与惯性张量 |
 | SetMaxAngularVelocity | 服务端 | 设置自定义刚体的最大角速度，防止碰撞后疯转 |
 | SetMaxLinearVelocity | 服务端 | 设置自定义刚体的最大线速度，防止物体飞出天际 |
+| SetMaxStaticFrictionForce | 服务端 | 修改已开启刚体的玩家联动力上限，按对应权威Pose样本同步生效 |
+| SetPlayerSurfaceFriction | 服务端 | 配置指定刚体的有限玩家表面联动，默认关闭，运行时配置不存档 |
+| SetRemoteVisualSync | 服务端 | 供自定义 PhysX 刚体使用。设置该刚体的远端位置与四元数同步降频参数，普通实体及默认物理代理不支持；整个刚体的所有shape/mesh一并生效，仅服务端可调用。可选择纯距离降频，或根据刚体线速度、角速度自适应提高同步频率。 |
 | SetRigidBodyFlag | 服务端 | 设置自定义刚体的行为开关 |
 | SetRigidDynamicLockFlags | 服务端 | 设置自定义刚体的约束 |
 | WakeUp | 服务端 | 唤醒休眠中的刚体 |
@@ -412,6 +419,8 @@ ______________________________________________________________________
 | --- | --- | --- |
 | CanSee | 服务端 | 判断起始对象是否可看见目标对象,基于对象的Head位置判断 |
 | CanSee | 客户端 | 判断起始对象是否可看见目标对象,基于对象的Head位置判断 |
+| CanSeeNew | 服务端 | 判断起始对象是否可看见目标对象,由引擎自动判定视野,基于对象的Head位置判断 |
+| CanSeeNew | 客户端 | 判断起始对象是否可看见目标对象,由引擎自动判定视野,基于对象的Head位置判断 |
 | CheckBlockToPos | 服务端 | 判断位置之间是否有方块 |
 | CheckChunkState | 服务端 | 判断指定位置的chunk是否加载完成 |
 | CreateDimension | 服务端 | 创建新的dimension |
@@ -448,13 +457,13 @@ ______________________________________________________________________
 | GetStructureSize | 服务端 | 获取结构体的长宽高 |
 | IsChunkGenerated | 服务端 | 获取某个区块是否生成过。 |
 | IsSlimeChunk | 服务端 | 获取某个区块是否是史莱姆区块。 |
-| LocateNeteaseFeatureRule | 服务端 | 与[/locate指令 (opens new window)](https://zh.minecraft.wiki/w/%E5%91%BD%E4%BB%A4/locate)相似，用于定位网易自定义特征规则 |
-| LocateStructureFeature | 服务端 | 与[/locate指令 (opens new window)](https://zh.minecraft.wiki/w/%E5%91%BD%E4%BB%A4/locate)相似，用于定位原版的部分结构，如海底神殿、末地城等。 |
+| LocateNeteaseFeatureRule | 服务端 | 与[/locate指令](https://zh.minecraft.wiki/w/%E5%91%BD%E4%BB%A4/locate)相似，用于定位网易自定义特征规则 |
+| LocateStructureFeature | 服务端 | 与[/locate指令](https://zh.minecraft.wiki/w/%E5%91%BD%E4%BB%A4/locate)相似，用于定位原版的部分结构，如海底神殿、末地城等。 |
 | MayPlace | 服务端 | 判断方块是否可以放置 |
 | MayPlaceOn | 服务端 | 判断物品是否可以放到指定的位置上 |
 | MirrorDimension | 服务端 | 复制不同dimension的地形 |
 | OpenClientChunkGeneration | 服务端 | 开启/关闭客户端区块生成功能，需要在LoadServerAddonScriptsAfter事件触发时调用。开启客户端区块生成功能时，如果使用了netease:structure_feature或修改了大部分地图，会导致客户端和服务端地图不一致的问题。此时可以通过关闭客户端区块生成功能解决该问题。 |
-| PlaceFeature | 服务端 | 放置特征，与[/placefeature指令 (opens new window)](https://zh.minecraft.wiki/w/%E5%91%BD%E4%BB%A4/placefeature)相似 |
+| PlaceFeature | 服务端 | 放置特征，与[/placefeature指令](https://zh.minecraft.wiki/w/%E5%91%BD%E4%BB%A4/placefeature)相似 |
 | PlaceNeteaseLargeFeature | 服务端 | 放置网易版大型结构特征 |
 | PlaceStructure | 服务端 | 放置结构 |
 | SetAddArea | 服务端 | 设置区块的常加载 |
@@ -480,6 +489,8 @@ ______________________________________________________________________
 | DeleteEntityAOI | 服务端 | 删除使用CreateEntityAOI注册的感应区 |
 | DestroyClientEntity | 客户端 | 销毁客户端实体 |
 | DestroyEntity | 服务端 | 销毁实体 |
+| GetClientEntityRenderVisible | 客户端 | 获取客户端实体在最近一帧渲染收集期的可见性 |
+| GetClientEntityRenderVisibleBulk | 客户端 | 批量获取客户端实体在最近一帧渲染收集期的可见性 |
 | GetDroppedItem | 服务端 | 获取掉落物的物品信息 |
 | GetEngineActor | 服务端 | 获取所有维度中已加载的所有实体（不包含玩家）。 |
 | GetEngineActor | 客户端 | 获取客户端当前维度中已加载的所有实体（不包含玩家）。 |
@@ -828,7 +839,7 @@ ______________________________________________________________________
 | SetMobStrengthMax | 服务端 | 设置生物强度的最大值，截止至网易2.9版本，只对羊驼有效，强度越大羊驼驮运的箱子时格子数量越多，SetMobStrength无法超过SetMobStrengthMax的值。由于引擎限制，在羊驼被打时候会reload组件，strengthMax会恢复成llama.json中的配置值(minecraft:strength) |
 | SetName | 服务端 | 用于设置生物的自定义名称，跟原版命名牌作用相同，玩家和新版流浪商人暂不支持 |
 | SetOutOfControl | 服务端 | 设置实体是否处于失控状态，截止至网易2.9版本，只对船有效 |
-| SetPersistent | 服务端 | 设置实体不会因为离玩家太远而被[清除 (opens new window)](https://zh.minecraft.wiki/w/%E7%94%9F%E6%88%90#%E6%B8%85%E9%99%A4) |
+| SetPersistent | 服务端 | 设置实体不会因为离玩家太远而被[清除](https://zh.minecraft.wiki/w/%E7%94%9F%E6%88%90#%E6%B8%85%E9%99%A4) |
 | SetPlayerLookAtPos | 客户端 | 设置本地玩家看向某个位置 |
 | SetPos | 服务端 | 设置实体位置 |
 | SetPosForClientEntity | 客户端 | 设置客户端实体位置。 |
@@ -964,6 +975,7 @@ ______________________________________________________________________
 | GetEntityExtraUniforms | 客户端 | 获取在实体shader当中使用的自定义变量的值。该自定义变量包含EXTRA_ACTOR_UNIFORM1,EXTRA_ACTOR_UNIFORM2,EXTRA_ACTOR_UNIFORM3,EXTRA_ACTOR_UNIFORM4，总共4组，每组为一个vec4(float, float, float ,float)类型的向量。 |
 | GetEntityRenderDistance | 客户端 | 获取玩家的实体可渲染距离。玩家周围的实体指这个区块内的实体，也包含玩家自身。实体的渲染距离指，实体的位置到玩家相机位置的距离。可渲染距离指，如果实体的渲染距离在可渲染距离之内，则实体会被渲染出来，如果在距离以外，则实体不会被渲染出来。仅对本地玩家有效。 |
 | GetEntityUIExtraUniforms | 客户端 | 获取在实体shader当中使用的UI自定义变量的值，该变量可在微软UI纸娃娃（paperdoll）及网易版纸娃娃（neteasepaperdoll)上使用identifier渲染某一类生物实体时使用。该自定义变量包含EXTRA_ACTOR_UNIFORM1,EXTRA_ACTOR_UNIFORM2,EXTRA_ACTOR_UNIFORM3,EXTRA_ACTOR_UNIFORM4，总共4组，每组为一个vec4(float, float, float ,float)类型的向量。 |
+| GetFreezeAnimation | 客户端 | 获取实体动画是否被冻结 |
 | GetNotRenderAtAll | 客户端 | 获取实体是否不渲染 |
 | GetQueryableBoneOrientation | 客户端 | 获取实体的原版模型指定骨骼的骨骼矩阵信息。 |
 | IsShowName | 客户端 | 获取生物名字是否按照默认游戏逻辑显示（包括玩家） |
@@ -988,6 +1000,7 @@ ______________________________________________________________________
 | SetEntityExtraUniforms | 客户端 | 设置可在实体shader当中使用的自定义变量的值。该自定义变量总共可设置EXTRA_ACTOR_UNIFORM1,EXTRA_ACTOR_UNIFORM2,EXTRA_ACTOR_UNIFORM3,EXTRA_ACTOR_UNIFORM4，总共4组，每组为一个vec4(float, float, float ,float)类型的向量，向量的默认值为(1.0,1.0,1.0,1.0)。 |
 | SetEntityRenderDistance | 客户端 | 设置玩家周围的实体的可渲染距离。玩家周围的实体指这个区块内的实体，也包含玩家自身。实体的渲染距离指，实体的位置到玩家相机位置的距离。可渲染距离指，如果实体的渲染距离在可渲染距离之内，则实体会被渲染出来，如果在距离以外，则实体不会被渲染出来。仅对本地玩家有效。 |
 | SetEntityUIExtraUniforms | 客户端 | 设置可在实体shader当中使用的UI自定义变量的值，可在微软UI纸娃娃（paperdoll）及网易版纸娃娃（neteasepaperdoll)上使用identifier渲染某一类生物实体时使用。该自定义变量总共可设置EXTRA_ACTOR_UNIFORM1,EXTRA_ACTOR_UNIFORM2,EXTRA_ACTOR_UNIFORM3,EXTRA_ACTOR_UNIFORM4，总共4组，每组为一个vec4(float, float, float ,float)类型的向量，向量的默认值为(1.0,1.0,1.0,1.0)。 |
+| SetFreezeAnimation | 客户端 | 冻结或解冻实体动画，冻结后模型保持当前姿态渲染，适用于静态装饰、远处实体等无需动画的场景 |
 | SetHealthBarDeviation | 客户端 | 设置某个entity血条的相对高度 |
 | SetNameDeeptest | 客户端 | 设置名字是否透视 |
 | SetNotRenderAtAll | 客户端 | 设置是否关闭实体渲染 |
@@ -1222,7 +1235,7 @@ ______________________________________________________________________
 | RemovePlayerAnimationFromState | 客户端 | 在玩家的动画控制器中的状态移除动画或者动画控制器 |
 | RemovePlayerGeometry | 客户端 | 删除玩家渲染几何体 |
 | RemovePlayerRenderController | 客户端 | 删除玩家渲染控制器 |
-| ResetSkin | 客户端 | 还原默认皮肤 |
+| ResetSkin | 客户端 | 还原默认皮肤或恢复玩家穿戴的官方皮肤 |
 | SetPlayerItemInHandVisible | 客户端 | 设置是否隐藏玩家的手持物品模型显示 |
 | SetSkin | 客户端 | 更换原版自定义皮肤 |
 
@@ -1351,8 +1364,11 @@ ______________________________________________________________________
 | 接口 | | 描述 |
 | --- | --- | --- |
 | GetBlockAuxValueFromStates | 服务端 | 根据方块名称和方块状态获取方块附加值AuxValue |
+| GetBlockAuxValueFromStates | 客户端 | 根据方块名称和方块状态获取方块附加值AuxValue |
 | GetBlockStates | 服务端 | 获取方块状态 |
+| GetBlockStates | 客户端 | 获取客户端方块状态 |
 | GetBlockStatesFromAuxValue | 服务端 | 根据方块名称和方块附加值AuxValue获取方块状态 |
+| GetBlockStatesFromAuxValue | 客户端 | 根据方块名称和方块附加值AuxValue获取方块状态 |
 | SetBlockStates | 服务端 | 设置方块状态 |
 
 #### 属性
@@ -1477,6 +1493,7 @@ ______________________________________________________________________
 | --- | --- | --- |
 | GetBlockPoweredState | 服务端 | 获取某个坐标方块的充能状态 |
 | GetStrength | 服务端 | 获取某个坐标的红石信号强度 |
+| SetRedstoneSourceStrength | 服务端 | 设置指定维度某个netease红石源方块的红石输出强度。红石源方块指在方块定义json中添加了netease:redstone组件且type设为producer的自定义方块 |
 
 #### 告示牌
 
@@ -1698,6 +1715,7 @@ ______________________________________________________________________
 | GetEntityBoneWorldPos | 客户端 | 获取换了骨骼模型的实体的骨骼坐标 |
 | GetEntityScale | 服务端 | 获取实体的放缩比例大小 |
 | GetExtraUniformValue | 客户端 | 获取在骨骼模型shader中使用的自定义变量Uniform的值 |
+| GetFreezeAnimation | 客户端 | 获取模型动画是否被冻结 |
 | GetModelId | 客户端 | 获取骨骼模型的Id，主要用于特效绑定骨骼模型 |
 | GetModelMaterial | 客户端 | 获取骨骼模型的正在使用的材质名称，也可获取骨骼模型中指定骨骼所使用的材质名称。如果获取指定骨骼所使用的材质，需要先在netease_model.json下设置"useSplitMeshes"字段为true。 |
 | GetModelName | 服务端 | 获取实体的模型名称 |
@@ -1730,6 +1748,7 @@ ______________________________________________________________________
 | SetFreeModelPos | 客户端 | 设置自由模型的位置 |
 | SetFreeModelRot | 客户端 | 设置自由模型的方向 |
 | SetFreeModelScale | 客户端 | 设置自由模型的大小 |
+| SetFreezeAnimation | 客户端 | 冻结或解冻骨骼模型动画，冻结后模型保持当前姿态渲染，挂点更新与宿主移动跟随不受影响 |
 | SetLegacyBindRot | 客户端 | 用于修复特效挂接到骨骼时的方向 |
 | SetModel | 服务端 | 设置骨骼模型 |
 | SetModel | 客户端 | 替换实体的骨骼模型 |
@@ -1808,7 +1827,7 @@ ______________________________________________________________________
 | GetScreenNodeCls | 客户端 | 获得ScreenNode类 |
 | GetTopScreen | 客户端 | 获取UI堆栈栈顶的UI节点 |
 | GetTopUI | 客户端 | 获取UI栈顶的UI名称 |
-| GetTopUINode | 客户端 | 获取Push进来的最顶层界面，包括原生界面，详见 界面创建流程及生命周期 |
+| GetTopUINode | 客户端 | 获取Push进来的最顶层界面，包括原生界面，详见界面创建流程及生命周期 |
 | GetUI | 客户端 | 获取UI节点，详见界面创建流程及生命周期 |
 | GetUIScreenProxyCls | 客户端 | 获得原生界面Screen代理基类 |
 | GetViewBinderCls | 客户端 | 获得ViewBinder类 |
