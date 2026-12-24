@@ -379,6 +379,7 @@ logs/
 /.codex_tmp
 /temp_ref
 
-# update_modapi_docs.py 抓取页面时使用的本地缓存
+# 文档同步脚本抓取页面时使用的本地缓存（前两个属于已移除的第一代脚本）
 /.cache_modapi_docs/
 /.cache_shadersdk_docs/
+/.cache_netease_docs/
