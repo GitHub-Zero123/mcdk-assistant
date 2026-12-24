@@ -1,6 +1,11 @@
 name: Build Package
 
+# 手动触发：只打包，不发版。
+# 推送 vX.Y.Z 标签：打包全部成功后自动发布 Release，更新日志取自 docs/release_X.Y.Z.md。
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       ref:
@@ -39,6 +44,16 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
           submodules: false
+
+      - name: Check release notes
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          notes="docs/release_${GITHUB_REF_NAME#v}.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::缺少更新日志 $notes，请补上后重新打标签"
+            exit 1
+          fi
 
       - name: Checkout public submodules
         run: git submodule update --init --recursive libs/cppjieba/deps/limonp
@@ -138,3 +153,46 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: package/
+
+  release:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Checkout release notes
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: docs
+          submodules: false
+
+      # 直接取 Actions 生成的 zip，不解压重打包，以保留 Linux/macOS 的可执行权限
+      - name: Download packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir packages
+          for name in mcdk-assistant-windows-x64 mcdk-assistant-linux-x64 mcdk-assistant-macos-arm64; do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$name" --jq '.artifacts | max_by(.id) | .id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "packages/$name.zip"
+            unzip -tq "packages/$name.zip"
+          done
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" packages/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file "docs/release_${GITHUB_REF_NAME#v}.md" \
+            "${flags[@]}"
